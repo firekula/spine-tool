@@ -1,8 +1,10 @@
 import { normalizeAtlasPageMap, normalizeAtlasPageName } from "@/lib/atlas/page-name";
+import { declaredPageSize, describePageGridDecision, type PageGridDecision } from "@/lib/atlas/page-grid";
 import { unionPageSize } from "@/lib/atlas/page-padding";
 import {
   assertTextureReadBudget,
   restoreRegion,
+  type TexturePageGrid,
   type TexturePixelCache,
 } from "@/lib/atlas/restore-region";
 import { planRegionRestore, type PixelSize } from "@/lib/atlas/restore-math";
@@ -52,6 +54,11 @@ export interface ExportRegionReport {
    * the whole packed rectangle.
    */
   sourcePadding?: { right: number; bottom: number };
+  /**
+   * Mapping this Region's page was read with. Absent when the PNG already
+   * matched the declared page size, so nothing had to be decided.
+   */
+  sourceGrid?: PageGridDecision;
   automaticMultiplier: number;
   globalMultiplier: number;
   userOverrideMultiplier: number | null;
@@ -140,6 +147,37 @@ function issueForReport(report: ExportRegionReport): AppIssue | null {
     subject: `Region「${report.regionName}」`,
     details: [report.error],
   };
+}
+
+/**
+ * One warning per page whose Regions were read from a PNG that had to be
+ * resampled onto the declared page grid, so a successful-looking export never
+ * hides the fact that the source PNG was not the exported one.
+ */
+function pageGridIssues(
+  input: ExportAllInput,
+  reports: readonly ExportRegionReport[],
+): AppIssue[] {
+  const reported = new Set<string>();
+  const issues: AppIssue[] = [];
+  for (const entry of reports) {
+    const grid = entry.sourceGrid;
+    if (!grid || grid.kind !== "rescaled-page") continue;
+    if (reported.has(entry.sourceTexturePage)) continue;
+    reported.add(entry.sourceTexturePage);
+    const page = findPage(input, entry.sourceTexturePage);
+    if (!page) continue;
+    issues.push({
+      code: "TEXTURE_PAGE_RESCALED",
+      severity: "warning",
+      subject: `纹理页「${page.name}」`,
+      details: [describePageGridDecision(page.name, declaredPageSize(page), {
+        width: page.imageWidth ?? 0,
+        height: page.imageHeight ?? 0,
+      }, grid)],
+    });
+  }
+  return issues;
 }
 
 interface EvidenceIndex {
@@ -253,6 +291,37 @@ function sourcePaddingFor(region: AtlasRegion, page: AtlasPage | undefined): { r
   return right > 0 || bottom > 0 ? { right, bottom } : null;
 }
 
+/**
+ * Page grids to probe, keyed by normalized page name, for pages whose decoded
+ * PNG is not the size the Atlas declares.
+ *
+ * The Runtime samples such a page through UVs normalised by the declared size,
+ * so a PNG that was resized after export still previews correctly. Deciding how
+ * to read it needs the pixels themselves, which `restoreRegion` has.
+ */
+function createPageGrids(input: ExportAllInput, textures: ReadonlyMap<string, ImageBitmap>): Map<string, TexturePageGrid> {
+  const grids = new Map<string, TexturePageGrid>();
+  for (const page of input.atlas.pages) {
+    const declared = declaredPageSize(page);
+    if (declared.width <= 0 || declared.height <= 0) continue;
+    const texture = textures.get(page.name);
+    if (!texture) continue;
+    if (declared.width === texture.width && declared.height === texture.height) continue;
+    grids.set(page.name, {
+      declared,
+      regions: input.atlas.regions
+        .filter((region) => normalizeAtlasPageName(region.pageName) === page.name)
+        .map((region) => ({
+          x: region.x,
+          y: region.y,
+          width: region.packedWidth,
+          height: region.packedHeight,
+        })),
+    });
+  }
+  return grids;
+}
+
 function alphaForPage(input: ExportAllInput, page: AtlasPage | undefined): ExportAlpha {
   const legacy = input.sourceVersion?.startsWith("3.") ?? false;
   if (legacy) {
@@ -351,6 +420,7 @@ export async function exportAllRegions(
   const entries: ZipCompressionEntry[] = [];
   const allocator = createZipPathAllocator();
   const textures = normalizeAtlasPageMap(input.textures);
+  const pageGrids = createPageGrids(input, textures);
   const evidenceIndex = createEvidenceIndex(input.inferredScale);
   const reports: ExportRegionReport[] = [];
   const total = input.atlas.regions.length;
@@ -379,8 +449,13 @@ export async function exportAllRegions(
     totalOutputBytes += plan.output.width * plan.output.height * 4;
     if (!countedRawTextures.has(texture)) {
       assertTextureReadBudget(region.name, texture);
+      const grid = pageGrids.get(region.pageName);
+      // A page read through a rescaled PNG is resampled onto the declared grid
+      // first, so that buffer has to fit the read budget as well.
+      if (grid) assertTextureReadBudget(region.name, grid.declared);
       countedRawTextures.add(texture);
       totalRawTextureBytes += texture.width * texture.height * 4;
+      if (grid) totalRawTextureBytes += grid.declared.width * grid.declared.height * 4;
     }
     if (totalOutputBytes > MAX_EXPORT_RGBA_BYTES) {
       throw new Error(`整批导出超过 ${MAX_EXPORT_RGBA_BYTES / 1024 / 1024} MiB RGBA 内存预算，请分批导出。`);
@@ -423,9 +498,24 @@ export async function exportAllRegions(
           sourceSize: sourcePageSize(texture, findPage(input, region.pageName)),
           sourceAlphaMode: report.alpha.inputMode,
           texturePixelCache,
+          pageGrid: pageGrids.get(region.pageName),
           signal: options.signal,
         });
         throwIfAborted(options.signal);
+        if (restored.pageGrid) {
+          report.sourceGrid = restored.pageGrid;
+          const page = findPage(input, region.pageName);
+          if (page && restored.pageGrid.kind !== "rescaled-page") {
+            report.warnings.push(
+              describePageGridDecision(
+                page.name,
+                declaredPageSize(page),
+                { width: page.imageWidth ?? texture.width, height: page.imageHeight ?? texture.height },
+                restored.pageGrid,
+              ),
+            );
+          }
+        }
         totalEncodedEntryBytes = reserveEncodedEntryBytes(
           totalEncodedEntryBytes,
           restored.blob.size,
@@ -471,10 +561,13 @@ export async function exportAllRegions(
     summary,
     regions: reports,
   };
-  const issues = reports.flatMap((entry) => {
-    const issue = issueForReport(entry);
-    return issue ? [issue] : [];
-  });
+  const issues = [
+    ...reports.flatMap((entry) => {
+      const issue = issueForReport(entry);
+      return issue ? [issue] : [];
+    }),
+    ...pageGridIssues(input, reports),
+  ];
   const reportBytes = new TextEncoder().encode(JSON.stringify(report, null, 2));
   totalEncodedEntryBytes = reserveEncodedEntryBytes(
     totalEncodedEntryBytes,

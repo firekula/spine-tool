@@ -157,6 +157,16 @@ const ISSUE_MESSAGES: Record<string, IssueMessage> = {
     reason: "PNG 的右侧或底部比 Atlas 声明的纹理页尺寸少了若干像素。按官方拆图行为，这些像素按完全透明补齐后再提取 Region。",
     action: "可以继续预览与导出；若补齐的区域本应包含内容，请重新导出该 PNG，或确认它与当前 Atlas 来自同一次导出。",
   },
+  TEXTURE_PAGE_RESIZED: {
+    title: "PNG 尺寸与 Atlas 声明不一致",
+    reason: "PNG 的像素尺寸与 Atlas 声明的纹理页尺寸差异较大，不像只是裁掉了右侧或底部的透明像素，更像是 PNG 被整体缩放过。",
+    action: "可以继续预览与导出：导出会按两边尺寸的比例把 Region 还原到声明尺寸再提取，与官方 Runtime 归一化 UV 的采样位置一致，报告中的 sourceGrid 记录本次实际使用的映射。要拿回原始像素，请改用与当前 Atlas 同一次导出的 PNG。",
+  },
+  TEXTURE_PAGE_RESCALED: {
+    title: "已按比例还原被缩放的 PNG",
+    reason: "该纹理页的 PNG 尺寸与 Atlas 声明不同，已先按比例还原到声明尺寸再提取 Region，因此导出的图片与预览一致，但缩放丢失的细节无法还原。",
+    action: "若需要原始像素，请改用与当前 Atlas 同一次导出的 PNG 重新导入；本次结果只恢复了正确的裁切位置。",
+  },
   MISSING_TEXTURE_PAGE: {
     title: "Region 缺少纹理页",
     reason: "导出该 Region 时没有找到它所属的 PNG 纹理页。",

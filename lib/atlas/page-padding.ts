@@ -1,3 +1,4 @@
+import { collectPageSizeMismatches } from "@/lib/atlas/page-grid";
 import { normalizeAtlasPageName } from "@/lib/atlas/page-name";
 import type { AtlasDocument, AtlasPage } from "@/lib/atlas/types";
 
@@ -58,13 +59,22 @@ function decodedImageSize(page: AtlasPage): PixelBox | null {
  * the Regions that rely on the padded columns and rows.
  *
  * Pages that were never decoded carry no image size and are ignored, so this
- * only reports padding an export will actually apply.
+ * only reports padding an export will actually apply. A PNG that is more than a
+ * few pixels short — or is larger than the declared page — is not a trimmed
+ * page: `collectPageSizeMismatches` reports those, because how an export maps
+ * them can only be decided from their pixels.
  */
 export function collectPagePaddings(atlas: AtlasDocument): AtlasPagePadding[] {
   const paddings: AtlasPagePadding[] = [];
+  const trimmed = new Set(
+    collectPageSizeMismatches(atlas)
+      .filter((mismatch) => mismatch.trimOnly)
+      .map((mismatch) => normalizeAtlasPageName(mismatch.pageName)),
+  );
   for (const page of atlas.pages) {
     const image = decodedImageSize(page);
     if (!image) continue;
+    if (!trimmed.has(normalizeAtlasPageName(page.name))) continue;
     const box = unionPageSize(image, page);
     const padRight = box.width - image.width;
     const padBottom = box.height - image.height;

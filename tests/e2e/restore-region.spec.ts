@@ -654,3 +654,115 @@ for (const fractionalCase of [
     expect(result.actualPixels).toEqual(fractionalCase.expectedPixels);
   });
 }
+
+// 4x4 page handed over as an 8x8 PNG: exactly what a texture pipeline that
+// resizes atlas pages leaves behind. The Runtime samples it through UVs
+// normalised by the declared size, so the export has to resample it back onto
+// the declared grid before cropping, or every Region lands off its sprite.
+async function runRescaleCase(
+  page: import("@playwright/test").Page,
+  options: { textureScale: number },
+) {
+  return page.evaluate(async (fixture) => {
+    const modulePath = "/lib/atlas/restore-region.ts";
+    const { restoreRegion } = await import(modulePath);
+    const transparent = [0, 0, 0, 0];
+    const red = [255, 0, 0, 255];
+    const green = [0, 255, 0, 255];
+    const gridRows = [
+      [transparent, transparent, red, red],
+      [transparent, transparent, red, red],
+      [green, green, transparent, transparent],
+      [green, green, transparent, transparent],
+    ];
+    const factor = fixture.textureScale;
+    const width = gridRows[0]!.length * factor;
+    const height = gridRows.length * factor;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const pixel = gridRows[Math.floor(y / factor)]![Math.floor(x / factor)]!;
+        data.set(pixel, (y * width + x) * 4);
+      }
+    }
+    const surface = document.createElement("canvas");
+    surface.width = width;
+    surface.height = height;
+    const context = surface.getContext("2d");
+    if (!context) throw new Error("缺少测试 Canvas 2D context");
+    context.putImageData(new ImageData(data, width, height), 0, 0);
+    const sourcePng = await new Promise<Blob>((resolve, reject) => {
+      surface.toBlob((blob) => blob ? resolve(blob) : reject(new Error("测试 PNG 编码失败")), "image/png");
+    });
+    const texturePage = await createImageBitmap(sourcePng);
+
+    const regions = [
+      { name: "red", x: 2, y: 0, width: 2, height: 2 },
+      { name: "green", x: 0, y: 2, width: 2, height: 2 },
+    ];
+    const outputs: unknown[] = [];
+    let gridDecision = null;
+    for (const packed of regions) {
+      const restored = await restoreRegion({
+        region: {
+          name: packed.name,
+          pageName: "page.png",
+          index: -1,
+          x: packed.x,
+          y: packed.y,
+          packedWidth: packed.width,
+          packedHeight: packed.height,
+          originalWidth: packed.width,
+          originalHeight: packed.height,
+          offsetLeft: 0,
+          offsetBottom: 0,
+          rotation: 0,
+          custom: {},
+        },
+        texturePage,
+        restoreMultiplier: 1,
+        sourceSize: { width: 4, height: 4 },
+        pageGrid: { declared: { width: 4, height: 4 }, regions },
+      });
+      gridDecision = restored.pageGrid ?? gridDecision;
+      const bitmap = await createImageBitmap(restored.blob);
+      const output = document.createElement("canvas");
+      output.width = bitmap.width;
+      output.height = bitmap.height;
+      const outputContext = output.getContext("2d");
+      if (!outputContext) throw new Error("缺少输出 Canvas 2D context");
+      outputContext.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      outputs.push({
+        name: packed.name,
+        width: output.width,
+        height: output.height,
+        pixels: [...outputContext.getImageData(0, 0, output.width, output.height).data],
+      });
+    }
+    texturePage.close();
+    return { grid: gridDecision, outputs };
+  }, options);
+}
+
+test("PNG 被整体放大时先按声明尺寸还原，再按 Region 裁切", async ({ page }) => {
+  await page.goto("/");
+  const result = await runRescaleCase(page, { textureScale: 2 });
+
+  expect(result.grid).toMatchObject({ kind: "rescaled-page", scale: { x: 2, y: 2 } });
+  expect(result.outputs).toEqual([
+    { name: "red", width: 2, height: 2, pixels: [...RED, ...RED, ...RED, ...RED] },
+    { name: "green", width: 2, height: 2, pixels: [...GREEN, ...GREEN, ...GREEN, ...GREEN] },
+  ]);
+});
+
+test("PNG 与声明尺寸一致时不做任何重写", async ({ page }) => {
+  await page.goto("/");
+  const result = await runRescaleCase(page, { textureScale: 1 });
+
+  expect(result.grid).toMatchObject({ kind: "atlas-page-grid", scale: { x: 1, y: 1 } });
+  expect(result.outputs).toEqual([
+    { name: "red", width: 2, height: 2, pixels: [...RED, ...RED, ...RED, ...RED] },
+    { name: "green", width: 2, height: 2, pixels: [...GREEN, ...GREEN, ...GREEN, ...GREEN] },
+  ]);
+});

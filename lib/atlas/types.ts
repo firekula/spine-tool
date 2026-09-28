@@ -9,6 +9,13 @@ export interface AtlasPage {
    */
   width: number;
   height: number;
+  /**
+   * Size the Atlas file itself declares, kept apart from `width`/`height` so an
+   * export can still tell a PNG whose trailing rows were trimmed from one that
+   * was resized. 0 when the page omits `size` or writes it as unknown.
+   */
+  declaredWidth?: number;
+  declaredHeight?: number;
   /** Decoded PNG size; smaller than width/height when the Atlas declares more. */
   imageWidth?: number;
   imageHeight?: number;

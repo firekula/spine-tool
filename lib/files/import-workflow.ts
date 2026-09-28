@@ -1,4 +1,5 @@
 import { parseAtlas } from "@/lib/atlas/parse-atlas";
+import { declaredPageSize } from "@/lib/atlas/page-grid";
 import { unionPageSize } from "@/lib/atlas/page-padding";
 import { findRegionReferenceProblems, type RegionReferenceProblem } from "@/lib/atlas/region-references";
 import type { AtlasDocument } from "@/lib/atlas/types";
@@ -174,12 +175,20 @@ function regionReferenceError(problems: readonly RegionReferenceProblem[]): Impo
       ],
     );
   }
+  const sameSizeCandidates = first.suggestion;
+  const suggestionDetails = sameSizeCandidates === undefined ? [] : [
+    sameSizeCandidates.regionNames.length === 1
+      ? `Atlas 中的 Region「${sameSizeCandidates.regionNames[0]}」与它的像素尺寸完全一致（${sameSizeCandidates.width}×${sameSizeCandidates.height}），很可能只是两侧命名不同。`
+      : `Atlas 中有 ${sameSizeCandidates.regionNames.length} 个 Region 与它的像素尺寸一致（${sameSizeCandidates.width}×${sameSizeCandidates.height}）：${sameSizeCandidates.regionNames.map((name) => `「${name}」`).join("、")}，请核对哪一个对应该附件。`,
+    "可以在 Spine 中把附件名（或 path）与 Atlas 里的 Region 名改成一致后重新导出，也可以让附件的 path 指向 Atlas 里的 Region 名；工具不会改写任何骨骼或 Atlas 数据。",
+  ];
   return new ImportWorkflowError(
     "REGION_REFERENCE_MISSING",
     `Region「${first.referencedName}」`,
     [
       `${describeAttachment(first)}引用了 Region「${first.referencedName}」，但当前 Atlas 中没有这个 Region。`,
       `请确认 Atlas 与 JSON 来自同一次导出；若 Region 已被重命名，请重新导出两个文件。${remaining}`,
+      ...suggestionDetails,
     ],
   );
 }
@@ -209,6 +218,9 @@ function assertRegionReferences(atlasText: string, skeletonText: string): void {
  * union of both. Reading that box and treating only the decoded PNG's pixels as
  * data restores complete Regions, while a crop outside the union still means the
  * Atlas and the PNG do not belong together and stays a hard error.
+ *
+ * The declared size is kept on the page as well: exporting has to know whether
+ * the PNG still shares that pixel grid before it can read a single Region.
  */
 function applyDecodedPageDimensions(
   atlas: AtlasDocument,
@@ -219,7 +231,7 @@ function applyDecodedPageDimensions(
     const texture = textures.get(page.name);
     if (!texture) continue;
     const image = { width: texture.width, height: texture.height };
-    const box = unionPageSize(image, page);
+    const box = unionPageSize(image, declaredPageSize(page));
     page.imageWidth = image.width;
     page.imageHeight = image.height;
     page.width = box.width;

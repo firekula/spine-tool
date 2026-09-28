@@ -122,10 +122,17 @@ describe("describePagePadding", () => {
 
   it("没有 Region 依赖补齐像素时明确说明", () => {
     const paddings = collectPagePaddings(document(
-      [page({ width: 20, height: 20, imageWidth: 10, imageHeight: 10 })],
+      [page({ width: 20, height: 20, imageWidth: 18, imageHeight: 18 })],
       [region({ name: "inside", packedWidth: 4, packedHeight: 4 })],
     ));
 
     expect(describePagePadding(paddings[0]!)).toContain("没有 Region 依赖补齐的像素");
+  });
+
+  it("PNG 与声明尺寸相差过多时不按补齐处理，交给页网格诊断", () => {
+    expect(collectPagePaddings(document(
+      [page({ width: 20, height: 20, imageWidth: 10, imageHeight: 10 })],
+      [region({ name: "inside", packedWidth: 4, packedHeight: 4 })],
+    ))).toEqual([]);
   });
 });

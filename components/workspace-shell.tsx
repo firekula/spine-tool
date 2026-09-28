@@ -17,6 +17,7 @@ import { SkinPanel } from "@/components/skin-panel";
 import { SlotPanel } from "@/components/slot-panel";
 import { StatusCenter } from "@/components/status-center";
 import { collectPagePaddings, describePagePadding } from "@/lib/atlas/page-padding";
+import { collectPageSizeMismatches, describePageSizeMismatch } from "@/lib/atlas/page-grid";
 import type { ImportBundle } from "@/lib/files/import-files";
 import {
   createRuntimeSession,
@@ -397,6 +398,20 @@ export function WorkspaceShell({ bridge: suppliedBridge, metadata: suppliedMetad
             severity: "warning",
             subject: pagePaddings.map((padding) => padding.pageName).join("、"),
             details: pagePaddings.map(describePagePadding),
+          },
+        });
+      }
+
+      const resizedPages = collectPageSizeMismatches(nextPrepared.exportResources.atlas)
+        .filter((mismatch) => !mismatch.trimOnly);
+      if (resizedPages.length > 0) {
+        dispatch({
+          type: "REPORT_ISSUE",
+          issue: {
+            code: "TEXTURE_PAGE_RESIZED",
+            severity: "warning",
+            subject: resizedPages.map((mismatch) => mismatch.pageName).join("、"),
+            details: resizedPages.map(describePageSizeMismatch),
           },
         });
       }

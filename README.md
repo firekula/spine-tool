@@ -30,7 +30,7 @@
 
 工具会自动匹配单页或多页纹理、在浏览器解码前校验每张文件的 PNG 签名与 IHDR、检测 Spine 版本并加载相应 Runtime。版本无法确定时可手动选择 Runtime；自动预览失败后也可重新手动选择并重试，原文件不会被修改。重置、替换导入或离开页面会取消尚未完成的纹理解码，并立即释放已经解码的页面。可在“动画”选择和搜索动画；在“皮肤”切换单一皮肤或组合皮肤；在“插槽”显示、隐藏或批量恢复插槽。预览区支持鼠标滚轮缩放、拖动平移，以及方向键、`+`、`-`、`Home` 和 `0` 键盘操作。
 
-若 JSON 的 Region 或 Mesh 附件引用的名称与 Atlas 中的 Region 名只差首尾空格，工具会在加载任何 Runtime 之前给出中文诊断，指明具体槽位、附件、JSON 中的 `path` 和 Atlas 中的 Region 名，而不是只显示 Runtime 的英文 `Region not found in atlas` 报错。Spine Runtime 解析 Atlas 时会裁剪 Region 名的首尾空格，但读取 JSON `path` 时不裁剪，因此这类素材在任何 Runtime 版本下都无法加载；该诊断只做提示，不会改写骨骼或 Atlas 数据。引用完全不存在的 Region 时会单独报告缺失。
+工具按 `SkeletonJson.readAttachment` 的规则解析 Region 引用：先取附件自身的 `name`，再取 `path`，最后才回退到附件键名，因此 `"UFO": { "name": "1" }` 会正确匹配 Atlas 里的 Region「1」。只有当解析结果确实不在 Atlas 中时才报告问题；若 JSON 的 Region 或 Mesh 附件引用的名称与 Atlas 中的 Region 名只差首尾空格，工具会在加载任何 Runtime 之前给出中文诊断，指明具体槽位、附件、JSON 中的 `path` 和 Atlas 中的 Region 名，而不是只显示 Runtime 的英文 `Region not found in atlas` 报错。Spine Runtime 解析 Atlas 时会裁剪 Region 名的首尾空格，但读取 JSON `path` 时不裁剪，因此这类素材在任何 Runtime 版本下都无法加载；该诊断只做提示，不会改写骨骼或 Atlas 数据。引用完全不存在的 Region 时会单独报告缺失，并在骨架写有附件尺寸时列出像素尺寸一致的 Atlas Region 作为改名候选。
 
 Spine 3.x 的旧 Atlas 可能没有可靠的 `pma` 信息。工具会要求明确确认 `PMA` 或 `Straight Alpha` 后再预览和导出；文件名只能预选建议值。4.x 按每个 Atlas 页大小写不敏感的 `pma: true|false` 分别处理，因此同一多页 Atlas 可以混合 PMA 与 Straight 页面。所有导出的 PNG 都是 Straight Alpha：PMA 页会在缩放和编码前反预乘，Alpha 为 0 的像素会把 RGB 归零。选错 3.x 模式会造成半透明边缘异常，但不会改变 Atlas 子图的裁切坐标。
 
@@ -42,7 +42,9 @@ Spine 3.x 的旧 Atlas 可能没有可靠的 `pma` 信息。工具会要求明�
 
 部分素材的 PNG 右侧和底部比 Atlas 声明的页面 `size` 少若干像素（常见于导出后被裁掉整行/整列透明像素的图片）。工具按官方拆图行为处理：页面框取 Atlas 声明尺寸与 PNG 解码尺寸的并集，PNG 之外的像素视为完全透明，因此这些 Region 仍能导出完整尺寸的图片，而不是整份 Atlas 受控失败。长度不一致时会输出“PNG 小于 Atlas 声明尺寸”诊断，列出实际尺寸、声明尺寸、补齐方向和受影响的 Region；报告的 `sourcePadding` 字段记录单个 Region 用到的补齐量。只有同时超出声明尺寸和 PNG 实际尺寸的 Region 才会在恢复前以 `REGION_OUT_OF_BOUNDS` 受控拒绝。
 
-“导出全部 ZIP”生成的 ZIP 包含成功恢复的 PNG 和 `export-report.json`。报告记录每个 Region 的输出路径、尺寸、使用倍率、跳过或失败原因，以及 `alpha.source`、`alpha.inputMode`、`alpha.conversion`，方便复查。恢复阶段显示 Region 进度，压缩阶段显示“正在压缩 ZIP…”；点击“取消导出”会终止专用压缩 Worker 并释放本次纹理租约。固定文件顺序、时间戳和 DEFLATE 参数保证相同输入产生确定性 ZIP。
+另一类素材的 PNG 被整体缩放过（像素尺寸与声明尺寸呈缩放关系，例如声明 `812×428` 而 PNG 是 `1024×512`）。官方 Runtime 用**声明的**页面尺寸归一化 Region UV，GPU 采样实际落在 `x × PNG宽 / 声明宽`，所以这类素材的预览一直是对的；如果按声明坐标直接切 PNG 原始像素，每个 Region 都会切到错误位置。工具在导出前用像素判定该页的映射：只有当按比例换算明显比按声明坐标读取更贴合打包矩形时，才先把 PNG 还原到声明尺寸再提取；只裁掉尾部透明像素的页仍走上面的补齐路径；两种映射都不合适的页保持原读取，并在报告与问题中心说明导出可能错位。导入时输出“PNG 尺寸与 Atlas 声明不一致”诊断，导出后输出“已按比例还原被缩放的 PNG”，报告的 `sourceGrid` 字段记录该页实际使用的映射（`kind`、`scale`、两种候选的错位度）。缩放丢失的真实像素细节无法还原，要拿回原始像素请改用与 Atlas 同一次导出的 PNG。
+
+“导出全部 ZIP”生成的 ZIP 包含成功恢复的 PNG 和 `export-report.json`。报告记录每个 Region 的输出路径、尺寸、使用倍率、跳过或失败原因，以及 `alpha.source`、`alpha.inputMode`、`alpha.conversion`（被缩放页另记 `sourceGrid` 使用的映射），方便复查。恢复阶段显示 Region 进度，压缩阶段显示“正在压缩 ZIP…”；点击“取消导出”会终止专用压缩 Worker 并释放本次纹理租约。固定文件顺序、时间戳和 DEFLATE 参数保证相同输入产生确定性 ZIP。
 
 为避免异常素材耗尽浏览器内存，一次最多选择一个 Atlas、一个骨骼文件和 64 张纹理；Atlas 文件最多 8 MiB、JSON/SKEL 最多 128 MiB、单张 PNG 最多 128 MiB、PNG 文件累计最多 256 MiB，每份 Atlas 最多 4,096 个 Region。单页最多 16,777,216 像素，全部页面累计最多 33,554,432 像素。批次输出的 RGBA 估算上限为 256 MiB，所有实际使用页面的原始 RGBA 累计预检上限为 128 MiB，压缩前保留的 PNG 与报告 entry 累计上限为 256 MiB；实际恢复只缓存当前一个纹理页的原始通道，并在进入 ZIP 压缩前清空。Region 数上限也让 ZIP 条目远低于当前非 ZIP64 编码器的 65,535 条边界。超限会在全文读取、大块恢复或压缩开始前以中文错误终止，建议拆分素材或降低页面尺寸。
 
@@ -77,10 +79,10 @@ npm run package:offline
 
 ## Docker 部署
 
-仓库提供 `Dockerfile`、`docker-compose.yml` 与已构建的 `docker-image/spine-tool-0.1.1.tar.gz`（`linux/amd64`，压缩后约 21 MB）。镜像基于 `nginx:alpine`，只提供静态站点，默认发布到宿主 `8080` 端口。
+仓库提供 `Dockerfile`、`docker-compose.yml` 与已构建的 `docker-image/spine-tool-0.1.2.tar.gz`（`linux/amd64`，压缩后约 21 MB）。镜像基于 `nginx:alpine`，只提供静态站点，默认发布到宿主 `8080` 端口。
 
 ```bash
-docker load -i docker-image/spine-tool-0.1.1.tar.gz
+docker load -i docker-image/spine-tool-0.1.2.tar.gz
 docker compose up -d          # 打开 http://<服务器地址>:8080
 ```
 

@@ -222,6 +222,8 @@ export function parseAtlas(text: string): AtlasDocument {
       }
       page.width = width!;
       page.height = height!;
+      page.declaredWidth = width!;
+      page.declaredHeight = height!;
       return;
     }
     if (attribute.normalizedKey === "scale") {

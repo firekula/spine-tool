@@ -1,6 +1,23 @@
 import { planRegionRestore, type PixelSize, type RegionRestorePlan } from "@/lib/atlas/restore-math";
+import {
+  decidePageGrid,
+  resamplePagePixels,
+  type PageGridDecision,
+  type PackedRect,
+} from "@/lib/atlas/page-grid";
 import type { AtlasRegion } from "@/lib/atlas/types";
 import type { TextureAlphaMode } from "@/lib/spine/bridge-types";
+
+/**
+ * Atlas page data needed to tell whether a decoded PNG still sits on the pixel
+ * grid the Atlas declares, or was resized after the export.
+ */
+export interface TexturePageGrid {
+  /** Size the Atlas declares for the page. */
+  declared: PixelSize;
+  /** Every packed rectangle of the page, in Atlas coordinates. */
+  regions: readonly PackedRect[];
+}
 
 export interface RestoreRegionInput {
   region: AtlasRegion;
@@ -17,6 +34,8 @@ export interface RestoreRegionInput {
   sourceAlphaMode?: TextureAlphaMode;
   /** Batch-scoped raw texture-page cache. The caller owns it and must clear it after the batch. */
   texturePixelCache?: TexturePixelCache;
+  /** Supplied whenever the decoded PNG size differs from the declared page size. */
+  pageGrid?: TexturePageGrid;
   /** Cancels row rendering and the streaming PNG encoder between bounded work slices. */
   signal?: AbortSignal;
 }
@@ -26,6 +45,8 @@ export interface RestoredRegion {
   width: number;
   height: number;
   plan: RegionRestorePlan;
+  /** Mapping used to read this Region's page; absent for pages read as declared. */
+  pageGrid?: PageGridDecision;
 }
 
 function canvas(width: number, height: number): HTMLCanvasElement {
@@ -41,7 +62,15 @@ export interface TexturePixels {
   data: Uint8ClampedArray;
 }
 
-export type TexturePixelCache = Map<ImageBitmap, TexturePixels>;
+/** A decoded page plus the grid mapping an export read it with. */
+export interface CachedTexturePage {
+  /** Pixels the Region plan reads on: the decoded page, resampled when it was resized. */
+  pixels: TexturePixels;
+  /** Absent when no page-grid probe was requested for this page. */
+  grid: PageGridDecision | null;
+}
+
+export type TexturePixelCache = Map<ImageBitmap, CachedTexturePage>;
 export const MAX_RAW_TEXTURE_PIXELS = 16_777_216;
 
 export function assertTextureReadBudget(regionName: string, size: PixelSize): void {
@@ -60,12 +89,32 @@ export function assertTextureReadBudget(regionName: string, size: PixelSize): vo
   }
 }
 
+/**
+ * Rewrites a decoded page onto the grid its Atlas declares when the PNG was
+ * resized after export. The runtime normalises Region UVs by the declared size,
+ * so the resampled page reproduces exactly the pixels the preview samples.
+ */
+function prepareTexturePage(
+  decoded: TexturePixels,
+  pageGrid: TexturePageGrid | undefined,
+): CachedTexturePage {
+  if (!pageGrid) return { pixels: decoded, grid: null };
+  const grid = decidePageGrid({
+    decoded,
+    declared: pageGrid.declared,
+    regions: pageGrid.regions,
+  });
+  if (grid.kind !== "rescaled-page") return { pixels: decoded, grid };
+  return { pixels: resamplePagePixels(decoded, pageGrid.declared), grid };
+}
+
 function readTexturePixels(
   texturePage: ImageBitmap,
   regionName: string,
   cache?: TexturePixelCache,
   signal?: AbortSignal,
-): TexturePixels {
+  pageGrid?: TexturePageGrid,
+): CachedTexturePage {
   throwIfAborted(signal);
   assertTextureReadBudget(regionName, texturePage);
   const cached = cache?.get(texturePage);
@@ -136,9 +185,11 @@ function readTexturePixels(
       height: texturePage.height,
       data: new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength),
     };
+    const prepared = prepareTexturePage(decoded, pageGrid);
+    throwIfAborted(signal);
     cache?.clear();
-    cache?.set(texturePage, decoded);
-    return decoded;
+    cache?.set(texturePage, prepared);
+    return prepared;
   } finally {
     gl.deleteFramebuffer(framebuffer);
     gl.deleteTexture(texture);
@@ -375,6 +426,7 @@ export async function restoreRegion(input: RestoreRegionInput): Promise<Restored
     sourceSize,
     sourceAlphaMode = "straight",
     texturePixelCache,
+    pageGrid,
     signal,
   } = input;
   throwIfAborted(signal);
@@ -382,12 +434,13 @@ export async function restoreRegion(input: RestoreRegionInput): Promise<Restored
     width: texturePage.width,
     height: texturePage.height,
   });
-  const source = readTexturePixels(texturePage, region.name, texturePixelCache, signal);
+  const page = readTexturePixels(texturePage, region.name, texturePixelCache, signal, pageGrid);
 
   return {
-    blob: await encodeStraightPng(source, plan, sourceAlphaMode, region.name, signal),
+    blob: await encodeStraightPng(page.pixels, plan, sourceAlphaMode, region.name, signal),
     width: plan.output.width,
     height: plan.output.height,
     plan,
+    ...(page.grid ? { pageGrid: page.grid } : {}),
   };
 }

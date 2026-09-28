@@ -591,4 +591,77 @@ describe("exportAllRegions", () => {
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     compressor.mockRestore();
   });
+  it("把声明尺寸与实际 PNG 不一致的页交给恢复层判定，并在报告与诊断中记录所用映射", async () => {
+    mocks.restoreRegion.mockReset();
+    let pageGrid: unknown;
+    mocks.restoreRegion.mockImplementation(async (input: { pageGrid?: unknown }) => {
+      pageGrid = input.pageGrid;
+      return {
+        blob: new Blob(["png"], { type: "image/png" }),
+        width: 10,
+        height: 12,
+        plan: {},
+        pageGrid: {
+          kind: "rescaled-page",
+          scale: { x: 2, y: 2 },
+          misalignment: { atlasPageGrid: 0.5, rescaledPage: 0 },
+        },
+      };
+    });
+
+    const result = await exportAllRegions({
+      atlas: {
+        pages: [{ name: "page.png", declaredWidth: 32, declaredHeight: 32, width: 64, height: 64, pma: true, custom: {} }],
+        regions: atlas.regions.slice(0, 2).map((region) => ({
+          ...region, packedWidth: 1, packedHeight: 1, originalWidth: 1, originalHeight: 1,
+        })),
+      },
+      textures: new Map([["page.png", { width: 64, height: 64 } as ImageBitmap]]),
+      inferredScale: { ...inferredScale, restoreMultiplier: 1 },
+      globalMultiplier: 1,
+      regionOverrides: new Map(),
+      sourceVersion: "4.3",
+    }, vi.fn());
+
+    expect(pageGrid).toEqual({
+      declared: { width: 32, height: 32 },
+      regions: [
+        { x: 0, y: 0, width: 1, height: 1 },
+        { x: 10, y: 0, width: 1, height: 1 },
+      ],
+    });
+    expect(result.report.regions[0]).toMatchObject({
+      sourceGrid: { kind: "rescaled-page", scale: { x: 2, y: 2 } },
+    });
+    expect(result.issues).toEqual([
+      expect.objectContaining({ code: "TEXTURE_PAGE_RESCALED", severity: "warning" }),
+    ]);
+  });
+
+  it("PNG 与声明尺寸一致时不触发页网格判定", async () => {
+    mocks.restoreRegion.mockReset();
+    const received: unknown[] = [];
+    mocks.restoreRegion.mockImplementation(async (input: { pageGrid?: unknown }) => {
+      received.push(input.pageGrid);
+      return { blob: new Blob(["png"], { type: "image/png" }), width: 10, height: 12, plan: {} };
+    });
+
+    const result = await exportAllRegions({
+      atlas: {
+        pages: [{ name: "page.png", declaredWidth: 64, declaredHeight: 64, width: 64, height: 64, pma: true, custom: {} }],
+        regions: atlas.regions.slice(0, 1).map((region) => ({
+          ...region, packedWidth: 1, packedHeight: 1, originalWidth: 1, originalHeight: 1,
+        })),
+      },
+      textures: new Map([["page.png", { width: 64, height: 64 } as ImageBitmap]]),
+      inferredScale: { ...inferredScale, restoreMultiplier: 1 },
+      globalMultiplier: 1,
+      regionOverrides: new Map(),
+      sourceVersion: "4.3",
+    }, vi.fn());
+
+    expect(received).toEqual([undefined]);
+    expect(result.report.regions[0]).not.toHaveProperty("sourceGrid");
+    expect(result.issues).toEqual([]);
+  });
 });
