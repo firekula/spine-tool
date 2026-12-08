@@ -166,7 +166,7 @@ export class RuntimeCapabilityError extends Error {
 
   constructor(version: SupportedSpineVersion, capability: "skeletonBinary") {
     const detail = capability === "skeletonBinary"
-      ? `Spine ${version} 官方 Runtime 不支持 SKEL（二进制）骨骼；请改用同版本 JSON 导出。工具不会交给其他版本 Runtime 读取。`
+      ? `Spine ${version} 的当前 Runtime 未提供 SKEL（二进制）读取器；请改用同版本 JSON 导出。工具不会交给其他版本 Runtime 读取。`
       : `Spine ${version} 官方 Runtime 不支持所需能力。`;
     super(detail);
     this.name = "RuntimeCapabilityError";

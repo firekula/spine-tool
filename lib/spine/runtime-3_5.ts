@@ -1,6 +1,7 @@
 import { spine } from "../../vendor/spine-runtime-3.5/spine-webgl.js";
 import type { RuntimeConstructorIdentity, RuntimeSourceInfo } from "./bridge-types";
 import { createRuntimeBridge, type RuntimeAdapter } from "./runtime-factory";
+import { createLegacySkeletonBinary } from "./legacy-skeleton-binary";
 
 export const version = "3.5" as const;
 
@@ -15,8 +16,10 @@ export const source = {
 
 export const capabilities = {
   skeletonJson: true,
-  skeletonBinary: false,
+  skeletonBinary: true,
 } as const;
+
+const SkeletonBinary = createLegacySkeletonBinary(spine, "3.5");
 
 export const runtimeConstructors = {
   Skeleton: spine.Skeleton,
@@ -41,6 +44,7 @@ const adapter = {
     TextureAtlas: spine.TextureAtlas,
     AtlasAttachmentLoader: spine.AtlasAttachmentLoader,
     SkeletonJson: spine.SkeletonJson,
+    SkeletonBinary,
     Skeleton: spine.Skeleton,
     SkeletonData: spine.SkeletonData,
     AnimationStateData: spine.AnimationStateData,

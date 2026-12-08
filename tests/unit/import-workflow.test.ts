@@ -78,23 +78,6 @@ function regionBundle(atlasRegionName: string, attachment: Record<string, unknow
 }
 
 describe("import workflow resources", () => {
-  it.each(["3.5", "3.6", "3.7"] as const)("Spine %s SKEL 在加载模块、bridge 和 object URL 前静态拒绝", async (version) => {
-    const source = bundle();
-    source.skeletonKind = "skel";
-    source.skeletonFile = new File([new Uint8Array([1, 2, 3])], "hero.skel");
-    const loadModule = vi.fn();
-    const createObjectUrl = vi.fn();
-
-    await expect(createRuntimeSession(source, version, {
-      alphaMode: "straight",
-      loadModule,
-      createObjectUrl,
-    })).rejects.toMatchObject({ code: "RUNTIME_CAPABILITY_UNSUPPORTED" });
-
-    expect(loadModule).not.toHaveBeenCalled();
-    expect(createObjectUrl).not.toHaveBeenCalled();
-  });
-
   it.each(["3.5", "3.6", "3.7", "3.8"] as const)("把 Spine %s 的明确 Alpha 选择写入 Runtime load input", async (version) => {
     const runtimeBridge = bridge();
     const session = await createRuntimeSession(bundle(), version, {

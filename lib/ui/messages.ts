@@ -114,7 +114,7 @@ const ISSUE_MESSAGES: Record<string, IssueMessage> = {
   },
   RUNTIME_CAPABILITY_UNSUPPORTED: {
     title: "当前 Runtime 不支持 SKEL",
-    reason: "Spine 3.5–3.7 的官方 Web Runtime 仅支持 JSON 骨骼。",
+    reason: "当前 Runtime 没有可用的 SKEL（二进制）读取器。",
     action: "请用同一 Spine 版本重新导出 JSON；工具不会跨版本尝试读取 SKEL。",
   },
   WEBGL_UNAVAILABLE: {

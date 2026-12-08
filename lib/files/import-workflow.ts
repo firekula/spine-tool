@@ -147,7 +147,7 @@ export function assertRuntimeCapability(
       "RUNTIME_CAPABILITY_UNSUPPORTED",
       bundle.skeletonFile.name,
       [
-        `Spine ${unsupportedVersion} 官方 Web Runtime 不支持 SKEL（二进制）骨骼。`,
+        `Spine ${unsupportedVersion} 的当前 Runtime 未提供 SKEL（二进制）读取器。`,
         "请改用同版本 JSON 导出；工具不会交给其他版本 Runtime 读取。",
       ],
     );

@@ -1,5 +1,7 @@
 # Spine 3.5–4.3 Runtime Expansion Implementation Plan
 
+> **后续更新（2026-12-08）**：3.5/3.6/3.7 的 SKEL 已由工具内置的官方格式读取器支持，见 [Runtime 版本与来源](../../runtime-versions.md)。本文中的“3.5–3.7 只支持 JSON / 能力错误”是当时的设计记录，不代表当前行为。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 将现有 Spine 预览与 Atlas 导出工具扩展为自动支持 3.5–4.3 的八条版本线：3.5–3.7 支持 JSON，3.8–4.3 支持 JSON/SKEL，并为官方主动拒绝的 3.8.75 提供带警告的尽力兼容加载。

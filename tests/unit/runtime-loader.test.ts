@@ -79,7 +79,7 @@ describe("loadRuntimeModule", () => {
       expect(module.source).toMatchObject(EXPECTED_SOURCES[version]);
       expect(module.capabilities).toEqual({
         skeletonJson: true,
-        skeletonBinary: version !== "3.5" && version !== "3.6" && version !== "3.7",
+        skeletonBinary: true,
       });
       expect(module.createBridge).toEqual(expect.any(Function));
 
@@ -816,7 +816,7 @@ describe("createRuntimeBridge", () => {
     expect(harness.events).toContain("skeleton.skin:bridge-composite");
   });
 
-  it.each(["3.5", "3.6", "3.7"] as const)("Spine %s JSON-only adapter 对 SKEL 返回结构化能力错误且不触碰 WebGL", async (version) => {
+  it.each(["3.5", "3.7"] as const)("Spine %s JSON-only adapter 对 SKEL 返回结构化能力错误且不触碰 WebGL", async (version) => {
     const harness = createHarness();
     const getContext = vi.fn();
     const jsonOnlyRuntime = {
@@ -836,7 +836,7 @@ describe("createRuntimeBridge", () => {
     })).rejects.toMatchObject({
       name: "RuntimeCapabilityError",
       code: "RUNTIME_CAPABILITY_UNSUPPORTED",
-      details: [expect.stringMatching(new RegExp(`Spine ${version.replace(".", "\\.")}.*不支持 SKEL.*不会.*其他版本 Runtime`))],
+      details: [expect.stringMatching(new RegExp(`Spine ${version.replace(".", "\\.")}.*未提供 SKEL.*不会.*其他版本 Runtime`))],
     });
     expect(getContext).not.toHaveBeenCalled();
   });

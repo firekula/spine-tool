@@ -10,6 +10,15 @@ diff --git a/spine-ts/core/src/SkeletonBinary.ts b/spine-ts/core/src/SkeletonBin
  			skeletonData.x = input.readFloat();
  			skeletonData.y = input.readFloat();
  			skeletonData.width = input.readFloat();
+@@ -851,7 +849,7 @@ module spine {
+ 			let chars = "";
+ 			let charCount = 0;
+ 			for (let i = 0; i < byteCount;) {
+-				let b = this.readByte();
++				let b = this.readByte() & 0xFF;
+ 				switch (b >> 4) {
+ 				case 12:
+ 				case 13:
 diff --git a/spine-ts/core/src/SkeletonJson.ts b/spine-ts/core/src/SkeletonJson.ts
 --- a/spine-ts/core/src/SkeletonJson.ts
 +++ b/spine-ts/core/src/SkeletonJson.ts

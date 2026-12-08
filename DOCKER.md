@@ -6,16 +6,16 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `docker-image/spine-tool-0.1.2.tar.gz` | 当前版本，已构建好的镜像归档（压缩后约 21 MB，解压后约 76 MB），可直接上传服务器 |
-| `docker-image/spine-tool-0.1.1.tar.gz` | 上一版本，保留用于回滚；除下面的应用代码修复外与 0.1.2 相同 |
+| `docker-image/spine-tool-0.1.5.tar.gz` | 当前版本，已构建好的镜像归档（压缩后约 21 MB，解压后约 76 MB），可直接上传服务器 |
+| `docker-image/spine-tool-0.1.4.tar.gz` | 上一版本，保留用于回滚；除下面的 3.5/3.7 SKEL 支持外与 0.1.5 相同 |
 | `docker-compose.yml` | 单服务编排文件，默认发布到宿主 `8080` 端口 |
 | `Dockerfile` | 多阶段构建：`node:22-alpine` 执行 `npm ci && npm run build`，产物复制到 `nginx:1.27-alpine` |
 | `docker/nginx.conf` | SPA 回退、gzip、静态资源缓存、安全响应头、`/healthz` 健康检查 |
 | `.dockerignore` | 排除 `node_modules`、构建产物、`.git` 与 11 MB 的 `vendor/source` 源码包 |
 
-镜像标签：`spine-tool:0.1.2`，平台 `linux/amd64`。
-当前归档的 SHA-256：`696bfbe8d48ab038f5f088c75594979fc3dbfa7edead530ab7394a3a3cb5e8f4`（21565038 字节，20.6 MB）。上一版本 0.1.1 的归档是 `a1121a89b8354c7f89428212dfdce32207eea41ee0bc9a9caceb740400cce2be`。用 `npm run docker:package` 重新构建时，脚本会打印新归档的大小与 SHA-256。
-0.1.2 相对 0.1.1 只改了应用代码，容器配置、端口与服务方式不变：导出前按像素判定「PNG 是否被整体缩放过」，必要时按 Atlas 声明尺寸还原后再切 Region（与官方 Runtime 归一化 UV 的采样位置一致）；Region 引用诊断改为按 `path ?? name ?? 附件键名` 解析，不再把正常素材误判为改名；把「按比例换算」的准入门槛收紧到 0.01，文件错配时不再硬拉伸成看似正常的导出。详见 [CHANGELOG.md](CHANGELOG.md)。
+镜像标签：`spine-tool:0.1.5`，平台 `linux/amd64`。
+当前归档的 SHA-256：`f389ec999075eb01c8109487ff493d142d15bfd6b85b0f5d5b3d959d80b498cf`（21567660 字节，20.6 MB）。上一版本 0.1.4 的归档是 `d249ff158a5416e4dcbf2534928d4534716982d646e7e0f35fd2f7b233b2031d`（21567926 字节，20.6 MB），0.1.3 是 `70ceef47cb114d1870f5ea6cede1330d854577dd0fe49c610e26543bfaa6ed59`（21564848 字节，20.6 MB）。
+0.1.5 相对 0.1.4 把内置 SKEL 读取器从 3.6 扩展到 3.5/3.6/3.7，容器配置、端口与服务方式不变：3.5 与 3.6 的官方二进制布局相同，3.7 额外包含 `audioPath`、IK `compress/stretch/uniform`、事件音频和 5 项 IK 时间线；读取器由各版本 adapter 绑定自己的 Runtime 命名空间，不跨版本读取。3.5/3.6/3.7 的预览、Alpha 确认、Region 导出与自动倍率推算均已验证；0.1.3 的 3.8 UTF-8 名称修复保持不变。详见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 手动构建镜像
 
@@ -37,7 +37,7 @@ npm run docker:build -- --npm-registry https://registry.npmmirror.com  # 构建�
 构建的第一阶段会执行 `npm ci`。默认使用官方源 `https://registry.npmjs.org`；网络受限时用上面的 `--npm-registry` 指定镜像源，等价于直接构建时传参：
 
 ```bash
-docker build --build-arg NPM_REGISTRY=https://registry.npmmirror.com -t spine-tool:0.1.2 .
+docker build --build-arg NPM_REGISTRY=https://registry.npmmirror.com -t spine-tool:0.1.5 .
 ```
 
 该参数只影响构建镜像时的依赖下载，运行时镜像里没有 npm，应用也不访问任何 registry。构建产物内容与用哪个源无关。
@@ -48,7 +48,7 @@ docker build --build-arg NPM_REGISTRY=https://registry.npmmirror.com -t spine-to
 在本地（或任意能访问该归档的机器）把镜像和编排文件传到服务器：
 
 ```bash
-scp docker-image/spine-tool-0.1.2.tar.gz user@server:/opt/spine-tool/
+scp docker-image/spine-tool-0.1.5.tar.gz user@server:/opt/spine-tool/
 scp docker-compose.yml user@server:/opt/spine-tool/
 ```
 
@@ -59,9 +59,9 @@ cd /opt/spine-tool
 
 # 1. 校验并导入镜像（docker load 会自动识别 .tar.gz）
 sha256sum -c <<'EOF'
-696bfbe8d48ab038f5f088c75594979fc3dbfa7edead530ab7394a3a3cb5e8f4  spine-tool-0.1.2.tar.gz
+f389ec999075eb01c8109487ff493d142d15bfd6b85b0f5d5b3d959d80b498cf  spine-tool-0.1.5.tar.gz
 EOF
-docker load -i spine-tool-0.1.2.tar.gz
+docker load -i spine-tool-0.1.5.tar.gz
 
 # 2. 启动
 docker compose up -d
@@ -116,7 +116,7 @@ docker compose up -d --build
 npm run docker:build
 ```
 
-等价于 `docker build -t spine-tool:0.1.2 .`；用 `npm run docker:package` 可在构建后直接导出归档。
+等价于 `docker build -t spine-tool:0.1.5 .`；用 `npm run docker:package` 可在构建后直接导出归档。
 
 构建阶段会执行 `npm ci` 和 `npm run build`（即 `tsc --noEmit && vite build`），因此需要能下载 npm 依赖。已设置 `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`，不会下载 Playwright 浏览器。国内服务器直连官方 npm 源不稳定时，用 `docker compose build --build-arg NPM_REGISTRY=https://registry.npmmirror.com`，或改用 `npm run docker:build -- --npm-registry https://registry.npmmirror.com`。
 
@@ -125,7 +125,7 @@ npm run docker:build
 当前归档是 `linux/amd64`。若服务器是 ARM64（例如 Apple Silicon 或部分云主机），在项目目录执行：
 
 ```bash
-docker buildx build --platform linux/arm64 --provenance=false --sbom=false --load -t spine-tool:0.1.2 .
+docker buildx build --platform linux/arm64 --provenance=false --sbom=false --load -t spine-tool:0.1.5 .
 ```
 
 或使用脚本：`npm run docker:package -- --platform linux/arm64`。
@@ -134,7 +134,7 @@ docker buildx build --platform linux/arm64 --provenance=false --sbom=false --loa
 
 ```bash
 docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false \
-  -t <registry>/spine-tool:0.1.2 --push .
+  -t <registry>/spine-tool:0.1.5 --push .
 ```
 
 多架构镜像不能用 `docker save` 导出成单个归档再 `docker load`，请走镜像仓库分发。

@@ -6,16 +6,18 @@
 
 | Editor 版本线 | JSON | SKEL | 兼容策略 |
 | --- | --- | --- | --- |
-| 3.5 | 支持 | 不支持 | 3.5 Runtime；SKEL 返回中文能力错误 |
-| 3.6 | 支持 | 不支持 | 3.6 Runtime；SKEL 返回中文能力错误 |
-| 3.7 | 支持 | 不支持 | 3.7 Runtime；SKEL 返回中文能力错误 |
+| 3.5 | 支持 | 支持 | 3.5 Runtime；SKEL 由工具内置读取器读取（与 3.6 共用布局） |
+| 3.6 | 支持 | 支持 | 3.6 Runtime；SKEL 由工具内置读取器读取（与 3.5 共用布局） |
+| 3.7 | 支持 | 支持 | 3.7 Runtime；SKEL 由工具内置读取器读取（含 3.7 音频与 IK 字段） |
 | 3.8 | 支持 | 支持 | 3.8 Runtime；`3.8.75` 显示警告并尽力兼容 |
 | 4.0 | 支持 | 支持 | 4.0 Runtime |
 | 4.1 | 支持 | 支持 | 4.1 Runtime |
 | 4.2 | 支持 | 支持 | 4.2 Runtime |
 | 4.3 | 支持 | 支持 | 4.3 Runtime；预发布/Beta 显示警告 |
 
-稳定补丁号按相同 `major.minor` 路由，不跨版本读取。静态 Runtime registry 为每条版本线显式声明 JSON/SKEL 能力。3.5–3.7 的官方 Web Runtime 没有 `SkeletonBinary`，所以这些版本只支持 JSON；SKEL 会在 Alpha 确认以及 Runtime module、对象 URL、canvas/WebGL 或预览 session 创建前被拒绝，手动 Runtime 重试也不会绕过限制，已经解码的 Atlas-only 资源则继续保留供导出。
+稳定补丁号按相同 `major.minor` 路由，不跨版本读取。静态 Runtime registry 为每条版本线显式声明 JSON/SKEL 能力。3.5–3.7 的官方 Web Runtime 都没有 `SkeletonBinary`，但工具为三者内置了按官方 `spine-csharp` 字段顺序实现、只构造同一 Runtime 对象的读取器：3.5 与 3.6 的官方读取器逐行相同（共用布局），3.7 额外包含 `audioPath`、IK 的 `compress/stretch/uniform`、事件音频和 5 项 IK 时间线。读取器不读取其他版本，也不把 3.5–3.7 数据交给其他 Runtime；任何未提供读取器的 Runtime 仍会在 Alpha 确认及 Runtime module、对象 URL、canvas/WebGL 或预览 session 创建前被拒绝，已经解码的 Atlas-only 资源继续保留供导出。
+
+需要区分“编辑器能导出二进制”和“官方 Web Runtime 能读取二进制”：Spine 编辑器的二进制导出不是 3.8 才有的功能，官方 changelog 在 1.4.x 就已出现 JSON/binary 导出，3.5–4.3 的编辑器都能导出 `.skel`；真正在 3.8 才补齐的是官方 `spine-ts` 的 `SkeletonBinary`（3.5/3.6/3.7 的 `spine-ts/core/src` 没有该文件，3.8 才有）。因此 3.5–3.7 的 SKEL 缺口来自官方 Web Runtime，而不是编辑器无法导出；工具已为这三个版本内置读取器，其他官方 Runtime（C#、Java、libGDX 等）的二进制读取能力也早于 3.8。
 
 JSON 与 SKEL 共用完整版本语法校验。完整的 `major.minor` 或 `major.minor.patch` 可带由非空标识符组成的预发布后缀；`4.3.bad`、`4.3.`、`4.3.9foo`、`4.3.9-` 和 `4.3.0-beta..2` 都是未知/不支持，而不会误进 4.3 Runtime。4.x SKEL 的两个数值 hash 后版本分支由官方完整 `4.3.75-beta` fixture 覆盖，fixture 来源 revision 和 SHA-256 固定在 `tests/fixtures/official-spine/SOURCES.json`。
 
@@ -36,15 +38,15 @@ JSON 与 SKEL 共用完整版本语法校验。完整的 `major.minor` 或 `majo
 
 ## 3.5–3.8 构建记录
 
-3.5 vendor 使用 TypeScript 2.3.4 执行固定 commit 自带的 `tsc -p tsconfig.webgl.json`，不安装额外类型包；官方生成 JS SHA-256 为 `067b966379a1264abc42977517a3fbe10cfba5d819d78b45437ed17d180280f6`。该版官方 `spine-ts` 没有 `SkeletonBinary`，因此 adapter 明确只声明 JSON 能力；3.5 SKEL 不会转交给其他版本 Runtime。
+3.5 vendor 使用 TypeScript 2.3.4 执行固定 commit 自带的 `tsc -p tsconfig.webgl.json`，不安装额外类型包；官方生成 JS SHA-256 为 `067b966379a1264abc42977517a3fbe10cfba5d819d78b45437ed17d180280f6`。该版官方 `spine-ts` 没有 `SkeletonBinary`，因此 adapter 使用工具内置的 `lib/spine/legacy-skeleton-binary.ts`（3.5 模式，与 3.6 共用字段布局）：只构造同一 3.5 Runtime 的对象；3.5 SKEL 不会转交给其他版本 Runtime。
 
-3.6 vendor 同样使用 TypeScript 2.3.4 执行固定 commit 自带的 `tsc -p tsconfig.webgl.json`，不安装额外类型包；官方源码构建的 JS SHA-256 为 `ca5c82a86151232f1c7f1fb6a54021da2706b83e5dd0b95426ef994f6629b025`。该版官方 `spine-ts` 没有 `SkeletonBinary`，因此 adapter 明确只声明 JSON 能力；3.6 SKEL 不会转交给其他版本 Runtime。
+3.6 vendor 同样使用 TypeScript 2.3.4 执行固定 commit 自带的 `tsc -p tsconfig.webgl.json`，不安装额外类型包；官方源码构建的 JS SHA-256 为 `ca5c82a86151232f1c7f1fb6a54021da2706b83e5dd0b95426ef994f6629b025`。该版官方 `spine-ts` 没有 `SkeletonBinary`，因此 adapter 使用工具内置的 `lib/spine/legacy-skeleton-binary.ts`（3.6 模式）：按固定 3.6 commit 的官方 `spine-csharp` `SkeletonBinary` 字段顺序读取，只构造同一 3.6 Runtime 的 `SkeletonData`/`BoneData`/`SlotData`/附件/时间线对象；3.6 SKEL 不会转交给其他版本 Runtime。
 
-3.7 vendor 使用 TypeScript 2.8.4 执行固定 commit 自带的 `tsc -p tsconfig.webgl.json`，不安装额外类型包；官方源码构建的 JS SHA-256 为 `074079ce08c0ad643578da8ec17dfe7e1e5d7ec7065106b05cd4cc703dca9c68`。该 compiler 的输出经上游 `build.sh` 指定的 `unexpand -t 4` 后与 commit 内自带的 `spine-webgl.js`、declaration 和 source map 逐字节一致，vendor 则与既有 legacy 流程相同保留 `tsc` 原始输出再追加固定 ESM 边界。该版官方 `spine-ts` 没有 `SkeletonBinary`，因此 adapter 明确只声明 JSON 能力；3.7 SKEL 不会转交给其他版本 Runtime。
+3.7 vendor 使用 TypeScript 2.8.4 执行固定 commit 自带的 `tsc -p tsconfig.webgl.json`，不安装额外类型包；官方源码构建的 JS SHA-256 为 `074079ce08c0ad643578da8ec17dfe7e1e5d7ec7065106b05cd4cc703dca9c68`。该 compiler 的输出经上游 `build.sh` 指定的 `unexpand -t 4` 后与 commit 内自带的 `spine-webgl.js`、declaration 和 source map 逐字节一致，vendor 则与既有 legacy 流程相同保留 `tsc` 原始输出再追加固定 ESM 边界。该版官方 `spine-ts` 没有 `SkeletonBinary`，因此 adapter 使用工具内置的 `lib/spine/legacy-skeleton-binary.ts`（3.7 模式，额外读取 `audioPath`、IK `compress/stretch/uniform`、事件音频与 5 项 IK 时间线）：只构造同一 3.7 Runtime 的对象；3.7 SKEL 不会转交给其他版本 Runtime。
 
-官方 npm 包没有 3.8.x，因此没有用第三方 Runtime 替代。`vendor/spine-runtime-3.8/spine-webgl.js` 来自上述固定 commit 的 `spine-ts`。仓库提交了 10.65 MB 的确定性 gzip 来源归档；校验器先核对压缩文件 hash，再解压并核对原始 tar hash。构建只使用 lockfile 固定的 npm alias `offscreencanvas-types-2019`（`@types/offscreencanvas@2019.7.3`）与 `typescript-3.9`（`typescript@3.9.10`），直接调用已安装的 compiler，不调用 npm、npx、registry 或 npm cache。未补丁上游 JS SHA-256 为 `46fa3cc7d59ccbd81f69f2e04313092243133d3e32e6bca953d63aefdcbdafa3`。受控兼容 patch（SHA-256 `3218fce4eef0781e1814b38842806d3d7b3d249615b8af652ec8e356af88d394`）只删除 JSON/Binary reader 对精确 `3.8.75` 的主动拒绝；补丁后 namespace JS SHA-256 为 `5b3e8ec15c3c70c8c2db03a23248538b3bca9ee01a25094a52bbe5eb26e803f7`。
+官方 npm 包没有 3.8.x，因此没有用第三方 Runtime 替代。`vendor/spine-runtime-3.8/spine-webgl.js` 来自上述固定 commit 的 `spine-ts`。仓库提交了 10.65 MB 的确定性 gzip 来源归档；校验器先核对压缩文件 hash，再解压并核对原始 tar hash。构建只使用 lockfile 固定的 npm alias `offscreencanvas-types-2019`（`@types/offscreencanvas@2019.7.3`）与 `typescript-3.9`（`typescript@3.9.10`），直接调用已安装的 compiler，不调用 npm、npx、registry 或 npm cache。未补丁上游 JS SHA-256 为 `46fa3cc7d59ccbd81f69f2e04313092243133d3e32e6bca953d63aefdcbdafa3`。受控兼容 patch（SHA-256 `d7aedceba5f35280ded35a435b1b2a480005441166fada469e519d9c3d82aa19`）删除 JSON/Binary reader 对精确 `3.8.75` 的主动拒绝，并把 Binary `readString` 的 UTF-8 首字节改为无符号读取：官方 3.8 用 `getInt8()` 的结果执行 `b >> 4`，任何 ≥ 0x80 的首字节都会落入 ASCII 分支并变成 `U+FF00+byte`，使 Cyrillic/CJK 等非 ASCII 名称无法匹配 Atlas Region（新 Runtime 已改为 `readUnsignedByte()`）。补丁后 namespace JS SHA-256 为 `3b995115e7a64e0bd02afad1042128064ea567229648c0550df46d50e25c99db`，source map 为 `c30f6fe09e0c2971c829a64d9831f541156c891f48f6ba8ac0b4ad08a8ff7453`。
 
-旧构建输出的是全局 `spine` namespace。为让 Vite 作为隔离 ESM chunk 导入，只在补丁后生成文件末尾追加 `export { spine }` 边界；最终 vendored JS SHA-256 为 `94ce2ebffcb581a45aac1f88a8aeafd12232fe37f8f45b5274d42ddbe881c00e`。完整机器可读记录位于 `vendor/spine-runtime-3.8/SOURCE.json`，分别固定上游、补丁后和最终 JS/declaration/source map hash。`scripts/vendor-legacy-runtime.mjs --version X.Y --commit SHA --archive PATH` 只接受清单中对应 commit 且 SHA-256 匹配的官方 archive；来源、patch 或任一构建 hash 未固定时会 fail-closed，不生成资产。
+旧构建输出的是全局 `spine` namespace。为让 Vite 作为隔离 ESM chunk 导入，只在补丁后生成文件末尾追加 `export { spine }` 边界；最终 vendored JS SHA-256 为 `2215015abe7693c780335deb3b14432a23c5dfbc4b9a1f3fd22d74b5404c62b7`。完整机器可读记录位于 `vendor/spine-runtime-3.8/SOURCE.json`，分别固定上游、补丁后和最终 JS/declaration/source map hash。`scripts/vendor-legacy-runtime.mjs --version X.Y --commit SHA --archive PATH` 只接受清单中对应 commit 且 SHA-256 匹配的官方 archive；来源、patch 或任一构建 hash 未固定时会 fail-closed，不生成资产。
 
 ## 许可
 

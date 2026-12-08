@@ -11,7 +11,7 @@
 
 | Spine Editor 版本线 | JSON | SKEL | 说明 |
 | --- | --- | --- | --- |
-| 3.5、3.6、3.7 | 支持 | 不支持 | 对应官方 Web Runtime 没有二进制读取器；SKEL 在 Alpha 确认和任何 Runtime、对象 URL、WebGL 创建前即显示中文能力错误，不会交给其他版本 Runtime |
+| 3.5、3.6、3.7 | 支持 | 支持 | 对应官方 Web Runtime 都没有二进制读取器；工具内置按官方 3.5/3.6/3.7 `spine-csharp` 格式实现、只构造同版本 Runtime 对象的读取器（3.5 与 3.6 共用布局，3.7 增加音频与 IK 字段）；不跨版本读取 |
 | 3.8 | 支持 | 支持 | `3.8.75` 为尽力兼容，会显示官方已知导出问题警告 |
 | 4.0、4.1、4.2 | 支持 | 支持 | 使用各自隔离的同版本 Runtime |
 | 4.3 | 支持 | 支持 | Beta/预发布数据会显示兼容性警告后尝试加载 |
@@ -79,10 +79,10 @@ npm run package:offline
 
 ## Docker 部署
 
-仓库提供 `Dockerfile`、`docker-compose.yml` 与已构建的 `docker-image/spine-tool-0.1.2.tar.gz`（`linux/amd64`，压缩后约 21 MB）。镜像基于 `nginx:alpine`，只提供静态站点，默认发布到宿主 `8080` 端口。
+仓库提供 `Dockerfile`、`docker-compose.yml` 与已构建的 `docker-image/spine-tool-0.1.5.tar.gz`（`linux/amd64`，压缩后约 21 MB）。镜像基于 `nginx:alpine`，只提供静态站点，默认发布到宿主 `8080` 端口。
 
 ```bash
-docker load -i docker-image/spine-tool-0.1.2.tar.gz
+docker load -i docker-image/spine-tool-0.1.5.tar.gz
 docker compose up -d          # 打开 http://<服务器地址>:8080
 ```
 

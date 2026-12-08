@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import JSZip from "jszip";
 import {
@@ -39,30 +40,18 @@ for (const entry of VERSION_MATRIX) {
   });
 }
 
-function skelHeader(version: string): Buffer {
-  return Buffer.concat([
-    Buffer.from([1, Buffer.byteLength(version) + 1]),
-    Buffer.from(version),
-  ]);
-}
-
-test("Spine 3.5 SKEL 能力错误后仍生成并读取 Atlas-only ZIP", async ({ page }) => {
+test("Spine 3.5 SKEL 预览并导出 Region ZIP", async ({ page }) => {
   const errors = collectPageErrors(page);
   await page.goto("/");
   await page.locator('input[type="file"]').setInputFiles([
-    { name: "hero.atlas", mimeType: "text/plain", buffer: Buffer.from(atlasFor38()) },
-    { name: "hero.skel", mimeType: "application/octet-stream", buffer: skelHeader("3.5.51") },
-    { name: "page.png", mimeType: "image/png", buffer: makePng() },
+    { name: "minimal.atlas", mimeType: "text/plain", buffer: await readFile(resolve("tests/fixtures/spine-3x-minimal/minimal.atlas")) },
+    { name: "minimal-35.skel", mimeType: "application/octet-stream", buffer: await readFile(resolve("tests/fixtures/spine-3x-minimal/minimal-35.skel")) },
+    { name: "minimal.png", mimeType: "image/png", buffer: makePng() },
   ]);
 
-  const center = page.getByRole("region", { name: "问题中心" });
-  await expect(center).toContainText("当前 Runtime 不支持 SKEL");
-  await expect(center).toContainText("同一 Spine 版本重新导出 JSON");
-  await expect(page.getByRole("heading", { name: "Spine 3.x 纹理 Alpha 模式" })).toBeHidden();
-  await expect(page.getByRole("combobox", { name: "Runtime 版本" })).toBeHidden();
+  await page.getByRole("button", { name: "确认 Alpha 模式并加载预览" }).click();
+  await expect(page.getByRole("status").first()).toContainText("Spine 3.5 · 预览已就绪");
   await expect(page.getByRole("heading", { name: "Region（1）" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /导出全部 ZIP/ })).toBeDisabled();
-  await page.getByRole("button", { name: "确认 Alpha 模式用于 Atlas 导出" }).click();
   await expect(page.getByRole("button", { name: /导出全部 ZIP/ })).toBeEnabled();
 
   const downloadPromise = page.waitForEvent("download");
@@ -72,8 +61,9 @@ test("Spine 3.5 SKEL 能力错误后仍生成并读取 Atlas-only ZIP", async ({
   if (!path) throw new Error("浏览器没有提供下载文件路径");
   const zip = await JSZip.loadAsync(await readFile(path));
 
-  expect(Object.keys(zip.files).filter((name) => !zip.files[name]?.dir).sort())
-    .toEqual(["export-report.json", "square.png"]);
+  const files = Object.keys(zip.files).filter((name) => !zip.files[name]?.dir);
+  expect(files).toContain("export-report.json");
+  expect(files.filter((name) => name.endsWith(".png"))).toHaveLength(1);
   const report = JSON.parse(await zip.file("export-report.json")!.async("string"));
   expect(report.summary).toEqual({ successful: 1, skipped: 0, failed: 0, total: 1 });
   expect(errors).toEqual([]);

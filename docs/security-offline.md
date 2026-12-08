@@ -1,12 +1,12 @@
 # 离线包安全与完整性
 
-离线包只包含浏览器运行所需的静态页面、八个隔离的 Spine Runtime、ZIP 压缩 Worker、三份 Runtime 许可、使用说明和两个 Windows launcher。`node_modules`、npm cache、构建依赖树和用户导入文件都不属于交付内容。
+离线包只包含浏览器运行所需的静态页面、八个隔离的 Spine Runtime、共享的 legacy SKEL 二进制读取器、ZIP 压缩 Worker、三份 Runtime 许可、使用说明和两个 Windows launcher。`node_modules`、npm cache、构建依赖树和用户导入文件都不属于交付内容。
 
 ## 完整资产门禁
 
 `scripts/offline-assets.json` 是人工复核后提交的最终离线构建清单。每一项同时固定 ZIP 内的规范相对路径和完整 SHA-256；`package:offline` 不会从当前构建自动学习或改写 hash。打包前，实际构建快照必须与该清单精确相等：缺失、额外、重命名、重复、大小写不敏感碰撞、Windows 保留路径或任一文件的单字节变化都会 fail-closed。
 
-八个 Runtime chunk 和共享 Runtime helper 还各有单独的路径/hash descriptor。完整门禁通过后，HTML/CSS/JavaScript 审计作为第二层防线继续检查：
+八个 Runtime chunk、共享 Runtime helper 和共享 legacy SKEL 读取器 chunk 还各有单独的路径/hash descriptor。完整门禁通过后，HTML/CSS/JavaScript 审计作为第二层防线继续检查：
 
 - HTML URL 属性、内联样式、可执行脚本与 `meta refresh`；
 - `fetch`、XHR、dynamic import、Worker/SharedWorker、WebSocket、EventSource、sendBeacon 和 importScripts；

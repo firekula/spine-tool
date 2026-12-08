@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { copyFile, cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -48,6 +49,16 @@ async function readSources() {
   return JSON.parse(await readFile(resolve(repositoryRoot, "scripts/runtime-sources.json"), "utf8"));
 }
 
+/**
+ * Git Bash prepends GNU tar, which reads the `D:` in a Windows archive path as
+ * a remote host. Windows ships bsdtar in System32 and handles the same paths.
+ */
+function tarExecutable() {
+  if (process.platform !== "win32") return "tar";
+  const systemTar = resolve(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+  return existsSync(systemTar) ? systemTar : "tar";
+}
+
 async function run(command, args, options) {
   try {
     await execFileAsync(command, args, { ...options, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
@@ -80,11 +91,23 @@ async function compileRuntime(source, sourceDirectory) {
   );
 }
 
+/**
+ * TypeScript's `outFile` emitter uses the host newline, so the same sources
+ * compile to CRLF on Windows. Pinned artifacts are the official LF build, so
+ * normalize before hashing and writing to keep the rebuild host-independent.
+ */
+function normalizeNewlines(contents) {
+  return contents.replace(/\r\n?/g, "\n");
+}
+
 async function readBuildArtifacts(buildDirectory) {
   return {
-    javascript: await readFile(resolve(buildDirectory, "spine-webgl.js"), "utf8"),
-    declarations: await readFile(resolve(buildDirectory, "spine-webgl.d.ts"), "utf8"),
-    sourceMap: await readFile(resolve(buildDirectory, "spine-webgl.js.map")),
+    javascript: normalizeNewlines(await readFile(resolve(buildDirectory, "spine-webgl.js"), "utf8")),
+    declarations: normalizeNewlines(await readFile(resolve(buildDirectory, "spine-webgl.d.ts"), "utf8")),
+    sourceMap: Buffer.from(
+      normalizeNewlines(await readFile(resolve(buildDirectory, "spine-webgl.js.map"), "utf8")),
+      "utf8",
+    ),
   };
 }
 
@@ -108,7 +131,7 @@ async function buildRuntime(source, archivePath, outputDirectory) {
 
   const workDirectory = await mkdtemp(resolve(tmpdir(), "spine-legacy-runtime-"));
   try {
-    await run("tar", [source.archiveCompression === "gzip" ? "-xzf" : "-xf", archivePath, "-C", workDirectory], { cwd: repositoryRoot });
+    await run(tarExecutable(), [source.archiveCompression === "gzip" ? "-xzf" : "-xf", archivePath, "-C", workDirectory], { cwd: repositoryRoot });
     const sourceDirectory = resolve(workDirectory, source.build.sourceDirectory);
     let patchPath = null;
     if (source.patch) {

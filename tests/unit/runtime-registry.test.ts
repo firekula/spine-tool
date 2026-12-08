@@ -9,7 +9,7 @@ describe("runtimeDescriptor", () => {
     expect(runtimeDescriptor(majorMinor)).toEqual({
       majorMinor,
       requiresExplicitAlphaMode,
-      capabilities: { json: true, skel: !["3.5", "3.6", "3.7"].includes(majorMinor) },
+      capabilities: { json: true, skel: true },
     });
   });
 });

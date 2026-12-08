@@ -185,17 +185,25 @@ async function verifyLegacyPatch(version, source, provenance) {
       ],
       "3.8 patch 只能修改官方 JSON 与 Binary reader",
     );
-    assert.deepEqual(files.map(({ additions }) => additions), [[], []], "3.8 patch 不允许新增代码");
+    // The only permitted addition masks the `readByte()` sign extension in
+    // `readString`: the official 3.8 reader compares `b >> 4` and otherwise
+    // turns every UTF-8 lead byte >= 0x80 into U+FF00+byte, while newer
+    // runtimes read that lead byte unsigned.
+    assert.deepEqual(files.map(({ additions }) => additions), [
+      ["\t\t\t\tlet b = this.readByte() & 0xFF;"],
+      [],
+    ], "3.8 patch 不允许新增代码（唯一例外是 readString 首字节的无符号读取修复）");
     assert.deepEqual(files.map(({ deletions }) => deletions), [
       [
         "\t\t\tif (\"3.8.75\" == skeletonData.version)",
         "\t\t\t\t\tthrow new Error(\"Unsupported skeleton data, please export with a newer version of Spine.\");",
+        "\t\t\t\tlet b = this.readByte();",
       ],
       [
         "\t\t\t\tif (\"3.8.75\" == skeletonData.version)",
         "\t\t\t\t\tthrow new Error(\"Unsupported skeleton data, please export with a newer version of Spine.\");",
       ],
-    ], "3.8 patch 只能删除两个 reader 中精确的 3.8.75 主动拒绝");
+    ], "3.8 patch 只能删除两个 reader 中精确的 3.8.75 主动拒绝，并替换 readString 的首字节读取");
   }
 }
 
